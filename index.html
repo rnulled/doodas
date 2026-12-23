@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>draw me something</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+SC&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; padding: 20px;
+    background: repeating-conic-gradient(#29232e 0 25%, #000 0 50%) 0 0 / 96px 96px;
+    font: 16px "Alegreya SC", Georgia, serif; letter-spacing: .12em; color: #3d3346;
+  }
+  .card {
+    width: 100%; max-width: 420px; padding: 14px;
+    background: #f3e6fd; border: 2px solid #a597ad; border-radius: 16px;
+    box-shadow: -8px 8px 0 #19151c;
+  }
+  h1 { margin: 0; font-size: 16px; font-weight: 400; text-align: center; }
+  canvas {
+    display: block; width: 100%; aspect-ratio: 1; background: #fff;
+    border-radius: 10px; touch-action: none; cursor: crosshair;
+  }
+  .tools { display: flex; gap: 8px; margin-top: 12px; }
+  button, input, a.back {
+    font: inherit; letter-spacing: inherit; color: inherit; background: #fff;
+    border: 1px solid #4a3d55; border-radius: 12px; height: 46px; cursor: pointer;
+    box-shadow: -1px 2px 0 #4a3d55;
+  }
+  button { flex: 1; }
+  button:disabled { opacity: .5; cursor: wait; }
+  input { width: 64px; padding: 6px; }
+  #status { min-height: 1.4em; margin: 10px 0 0; text-align: center; font-size: 14px; }
+  a.back { display: inline-flex; align-items: center; padding: 0 18px; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="card"><h1>::. draw me something .′ .′</h1></div>
+
+  <div class="card">
+    <canvas id="board" width="800" height="800" aria-label="Drawing board"></canvas>
+    <div class="tools">
+      <input type="color" id="color" value="#29232e" aria-label="Pen color">
+      <button id="clear">Clear</button>
+      <button id="send">Send</button>
+    </div>
+    <p id="status" role="status"></p>
+  </div>
+
+  <a class="back" href="https://d0llzbleed2.carrd.co">Back</a>
+
+<script>
+const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwH5ZiMSK9qw9kTxNSVBqizvMWVYWNTp7kcY7-h3zDCgUb-VjUSyt_fArMbg6vOpieE/exec";
+
+const $ = id => document.getElementById(id);
+const board = $("board"), ctx = board.getContext("2d");
+let last = null, dirty = false, pointer = null;
+
+function wipe() {
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, board.width, board.height);
+  dirty = false;
+}
+wipe();
+
+function point(e) {
+  const r = board.getBoundingClientRect();
+  return [(e.clientX - r.left) * board.width / r.width,
+          (e.clientY - r.top) * board.height / r.height];
+}
+
+function line(a, b) {
+  ctx.strokeStyle = $("color").value;
+  ctx.lineWidth = 8;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(...a);
+  ctx.lineTo(...b);
+  ctx.stroke();
+  dirty = true;
+}
+
+board.addEventListener("pointerdown", e => {
+  if (pointer !== null || e.button !== 0) return;
+  pointer = e.pointerId;
+  board.setPointerCapture(pointer);
+  last = point(e);
+  line(last, last);
+});
+board.addEventListener("pointermove", e => {
+  if (e.pointerId !== pointer) return;
+  const p = point(e);
+  line(last, p);
+  last = p;
+});
+const stop = e => { if (e.pointerId === pointer) pointer = null; };
+board.addEventListener("pointerup", stop);
+board.addEventListener("pointercancel", stop);
+
+$("clear").onclick = () => { wipe(); $("status").textContent = ""; };
+
+$("send").onclick = () => {
+  if (!dirty) { $("status").textContent = "Draw something first!"; return; }
+  $("send").disabled = $("clear").disabled = true;
+  $("send").textContent = "Sending…";
+  board.style.pointerEvents = "none";
+
+  board.toBlob(async blob => {
+    try {
+      const res = await fetch(WEBHOOK_URL, { method: "POST", body: board.toDataURL("image/png").split(",")[1] });
+      if (await res.text() !== "ok") throw new Error("not sent");
+      wipe();
+      $("status").textContent = "Sent, thank you!";
+    } catch {
+      $("status").textContent = "Couldn’t send. Wait a moment and try again.";
+    }
+    $("send").disabled = $("clear").disabled = false;
+    $("send").textContent = "Send";
+    board.style.pointerEvents = "";
+  }, "image/png");
+};
+</script>
+</body>
+</html>
